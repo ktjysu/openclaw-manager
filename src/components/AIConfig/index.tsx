@@ -88,6 +88,8 @@ interface AITestResult {
   model: string;
   response: string | null;
   error: string | null;
+  error_type: string | null;
+  error_hint: string | null;
   latency_ms: number | null;
 }
 
@@ -1047,8 +1049,23 @@ export function AIConfig() {
 
               {testResult.error && (
                 <div className="mt-2 p-3 bg-red-500/10 rounded-lg">
-                  <p className="text-xs text-red-400 mb-1">{t('aiConfig.errorInfo')}</p>
-                  <p className="text-sm text-red-300 whitespace-pre-wrap">{testResult.error}</p>
+                  {testResult.error_type && (
+                    <div className="flex items-center gap-2 mb-2">
+                      <XCircle size={16} className="text-red-400" />
+                      <p className="text-sm font-medium text-red-400">{testResult.error_type}</p>
+                    </div>
+                  )}
+                  {testResult.error_hint && (
+                    <div className="mb-2 p-2 bg-red-500/5 rounded">
+                      <p className="text-xs text-red-300">💡 {testResult.error_hint}</p>
+                    </div>
+                  )}
+                  <details className="mt-2">
+                    <summary className="text-xs text-red-400/70 cursor-pointer hover:text-red-400">
+                      查看详细错误
+                    </summary>
+                    <p className="text-xs text-red-300/70 whitespace-pre-wrap mt-1">{testResult.error}</p>
+                  </details>
                 </div>
               )}
             </motion.div>

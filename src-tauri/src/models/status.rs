@@ -73,8 +73,12 @@ pub struct AITestResult {
     pub model: String,
     /// 响应内容
     pub response: Option<String>,
-    /// 错误信息
+    /// 原始错误信息
     pub error: Option<String>,
+    /// 用户友好的错误类型
+    pub error_type: Option<String>,
+    /// 错误处理建议
+    pub error_hint: Option<String>,
     /// 响应时间（毫秒）
     pub latency_ms: Option<u64>,
 }

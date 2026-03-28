@@ -171,6 +171,100 @@ pub async fn run_doctor() -> Result<Vec<DiagnosticResult>, String> {
     Ok(results)
 }
 
+/// 解析 AI 连接错误，返回用户友好的错误类型和处理建议
+fn parse_ai_error(error: &str) -> (String, String) {
+    let error_lower = error.to_lowercase();
+    
+    // 400 - 请求参数错误（模型不匹配等）
+    if error.contains("400") {
+        return (
+            "请求错误".to_string(),
+            "请检查模型配置是否正确，API 参数是否匹配".to_string()
+        );
+    }
+    // 401 - API Key 无效
+    if error.contains("401") {
+        return (
+            "API Key 无效".to_string(),
+            "请检查 API Key 是否正确配置".to_string()
+        );
+    }
+    // 403 - 权限不足
+    if error.contains("403") {
+        return (
+            "权限不足".to_string(),
+            "API Key 权限不足，请检查账户权限或配额".to_string()
+        );
+    }
+    // 404 - 资源不存在
+    if error.contains("404") {
+        return (
+            "模型不存在".to_string(),
+            "模型名称可能不正确，请检查模型 ID 是否有效".to_string()
+        );
+    }
+    // 429 - 频率限制
+    if error.contains("429") {
+        return (
+            "请求过于频繁".to_string(),
+            "已达到 API 调用限制，请稍后重试".to_string()
+        );
+    }
+    // 500+ - 服务器错误
+    if error.contains("500") || error.contains("502") || error.contains("503") || error.contains("504") {
+        return (
+            "服务商错误".to_string(),
+            "AI 服务商服务器问题，请稍后重试".to_string()
+        );
+    }
+    // 网络错误
+    if error_lower.contains("network") 
+        || error_lower.contains("connect")
+        || error_lower.contains("econnrefused")
+        || error_lower.contains("enotfound") {
+        return (
+            "网络错误".to_string(),
+            "无法连接到 AI 服务商，请检查网络连接".to_string()
+        );
+    }
+    // 超时
+    if error_lower.contains("timeout") || error_lower.contains("timed out") {
+        return (
+            "请求超时".to_string(),
+            "AI 响应超时，请稍后重试".to_string()
+        );
+    }
+    // 余额不足
+    if error_lower.contains("insufficient") || error_lower.contains("quota") || error_lower.contains("billing") {
+        return (
+            "余额不足".to_string(),
+            "API 调用配额已用尽，请充值或等待配额重置".to_string()
+        );
+    }
+    // rate limit
+    if error_lower.contains("rate limit") {
+        return (
+            "频率限制".to_string(),
+            "请求频率过高，请降低请求速度".to_string()
+        );
+    }
+    // invalid model
+    if error_lower.contains("invalid model") || error_lower.contains("model not found") {
+        return (
+            "模型不可用".to_string(),
+            "当前模型不可用，请更换为其他模型".to_string()
+        );
+    }
+    
+    // 默认 - 未知错误
+    let hint = if error.len() > 100 {
+        format!("错误信息: {}...", &error[..100])
+    } else {
+        format!("错误信息: {}", error)
+    };
+    ("未知错误".to_string(), hint)
+}
+
 /// 测试 AI 连接
 #[command]
 pub async fn test_ai_connection() -> Result<AITestResult, String> {
@@ -196,33 +290,55 @@ pub async fn test_ai_connection() -> Result<AITestResult, String> {
                 .collect::<Vec<&str>>()
                 .join("\n");
             
-            let success = !filtered.to_lowercase().contains("error")
-                && !filtered.contains("401")
-                && !filtered.contains("403");
+            // 检查是否包含错误标识
+            let has_error = filtered.to_lowercase().contains("error")
+                || filtered.contains("401")
+                || filtered.contains("403")
+                || filtered.contains("400")
+                || filtered.contains("404")
+                || filtered.contains("429");
             
-            if success {
-                info!("[AI测试] ✓ AI 连接测试成功");
-            } else {
+            if has_error {
                 warn!("[AI测试] ✗ AI 连接测试失败: {}", filtered);
+                let (error_type, error_hint) = parse_ai_error(&filtered);
+                Ok(AITestResult {
+                    success: false,
+                    provider: "current".to_string(),
+                    model: "default".to_string(),
+                    response: None,
+                    error: Some(filtered),
+                    error_type: Some(error_type),
+                    error_hint: Some(error_hint),
+                    latency_ms: Some(latency),
+                })
+            } else {
+                info!("[AI测试] ✓ AI 连接测试成功");
+                Ok(AITestResult {
+                    success: true,
+                    provider: "current".to_string(),
+                    model: "default".to_string(),
+                    response: Some(filtered),
+                    error: None,
+                    error_type: None,
+                    error_hint: None,
+                    latency_ms: Some(latency),
+                })
             }
-            
+        }
+        Err(e) => {
+            let error_str = e.to_string();
+            let (error_type, error_hint) = parse_ai_error(&error_str);
             Ok(AITestResult {
-                success,
+                success: false,
                 provider: "current".to_string(),
                 model: "default".to_string(),
-                response: if success { Some(filtered.clone()) } else { None },
-                error: if success { None } else { Some(filtered) },
+                response: None,
+                error: Some(error_str),
+                error_type: Some(error_type),
+                error_hint: Some(error_hint),
                 latency_ms: Some(latency),
             })
         }
-        Err(e) => Ok(AITestResult {
-            success: false,
-            provider: "current".to_string(),
-            model: "default".to_string(),
-            response: None,
-            error: Some(e),
-            latency_ms: Some(latency),
-        }),
     }
 }
 
