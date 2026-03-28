@@ -885,6 +885,8 @@ export function AIConfig() {
         model: 'unknown',
         response: null,
         error: String(e),
+        error_type: '未知错误',
+        error_hint: '请检查网络连接后重试',
         latency_ms: null,
       });
     } finally {
